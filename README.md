@@ -9,7 +9,7 @@ Windows-first, local-first autonomous browser. ASTRIX separates page understandi
 - Chromium-backed browser surface using Electron WebContentsView
 - Horizontal tab strip with multi-tab navigation
 - Optional Help, Automate and Summarize assistant panel
-- Address-bar web search and Ctrl+F find-in-page
+- Address-bar web search, Ctrl+F find-in-page and draggable horizontal tabs\n- Browser keyboard shortcuts: Ctrl+T, Ctrl+W, Ctrl+L, Ctrl+R and Ctrl+Tab
 - Persistent bookmarks and browsing history
 - Download progress and reveal-in-folder controls
 - Automatic tab session restore
