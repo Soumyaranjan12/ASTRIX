@@ -94,7 +94,7 @@ async function createTab(rawUrl, { activate = true, record = true } = {}) {
   tabs.set(id, view);
   win.contentView.addChildView(view);
   view.webContents.setWindowOpenHandler(({ url: target }) => {
-    void createTab(target);
+    void createTab(target).catch(error => console.warn("Blocked popup:", error.message));
     return { action: "deny" };
   });
   view.webContents.on("will-navigate", (event, target) => {
@@ -265,7 +265,12 @@ ipcMain.handle("library:open-download", async (_event, id) => {
 app.whenReady().then(async () => {
   await loadStore();
   attachDownloadHandling();
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  const denyPermissions = (_contents, _permission, callback) => callback(false);
+  session.defaultSession.setPermissionRequestHandler(denyPermissions);
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  const browserSession = session.fromPartition("persist:astrix");
+  browserSession.setPermissionRequestHandler(denyPermissions);
+  browserSession.setPermissionCheckHandler(() => false);
   createWindow();
   sessionRestorePromise = restoreSession();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
