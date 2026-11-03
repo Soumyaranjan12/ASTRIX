@@ -188,6 +188,19 @@ ipcMain.handle("browser:create", (_event, url) => createTab(url));
 ipcMain.handle("browser:list", async () => { await sessionRestorePromise; return listTabs(); });
 ipcMain.handle("browser:active", async () => { await sessionRestorePromise; return activeId; });
 ipcMain.handle("browser:activate", (_event, id) => activateTab(String(id)));
+ipcMain.handle("browser:reorder", (_event, { sourceId, targetId }) => {
+  if (!tabs.has(String(sourceId)) || !tabs.has(String(targetId))) return false;
+  const entries = [...tabs.entries()];
+  const from = entries.findIndex(([id]) => id === String(sourceId));
+  const to = entries.findIndex(([id]) => id === String(targetId));
+  const [entry] = entries.splice(from, 1);
+  entries.splice(to, 0, entry);
+  tabs.clear();
+  for (const [id, view] of entries) tabs.set(id, view);
+  publishTabs();
+  saveSession();
+  return true;
+});
 ipcMain.handle("browser:close", (_event, id) => {
   const key = String(id);
   const view = tabs.get(key);
