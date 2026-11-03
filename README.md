@@ -18,10 +18,10 @@ Windows-first, local-first autonomous browser. ASTRIX separates page understandi
 - Electron sandboxing, context isolation and narrow preload IPC
 
 ## Windows development
-Requirements: Windows 10/11 x64, Node.js 22 LTS+, pnpm 9+.
+Requirements: Windows 10/11 x64, Node.js 22 LTS+, pnpm 12.16.1.
 
 ```powershell
-corepack enable
+npm.cmd install --global pnpm@12.16.1
 pnpm install
 pnpm dev
 ```
