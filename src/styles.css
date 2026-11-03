@@ -56,3 +56,6 @@
 .library-footer{height:42px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-top:1px solid #29252e;color:#716c77;font-size:9px}
 .library-clear{display:flex;align-items:center;gap:6px;border:0;background:transparent;color:#d77a8c;font-size:10px;cursor:pointer}
 .library-clear:disabled{opacity:.35;cursor:not-allowed}
+
+.library-dialog[open]{display:flex;flex-direction:column}
+.library-list{flex:1;min-height:0;height:auto}
