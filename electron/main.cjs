@@ -105,7 +105,14 @@ async function createTab(rawUrl, { activate = true, record = true } = {}) {
     publishTabs();
     saveSession();
   });
-  for (const event of ["page-title-updated", "did-navigate-in-page", "did-finish-load", "did-fail-load"]) {
+  view.webContents.on("page-title-updated", () => {
+    const currentUrl = view.webContents.getURL();
+    const recentVisit = store.history.find(entry => entry.url === currentUrl);
+    if (recentVisit) { recentVisit.title = view.webContents.getTitle() || currentUrl; void persistStore(); }
+    publishTabs();
+    saveSession();
+  });
+  for (const event of ["did-navigate-in-page", "did-finish-load", "did-fail-load"]) {
     view.webContents.on(event, () => { publishTabs(); saveSession(); });
   }
   try {
@@ -139,6 +146,7 @@ function attachDownloadHandling() {
       startedAt: Date.now()
     };
     store.downloads.unshift(download);
+    store.downloads = store.downloads.slice(0, 300);
     const update = () => {
       download.receivedBytes = item.getReceivedBytes();
       download.totalBytes = item.getTotalBytes();
