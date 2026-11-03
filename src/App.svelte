@@ -21,6 +21,9 @@
   let browserArea: HTMLDivElement;
   let settingsDialog: HTMLDialogElement;
   let libraryDialog: HTMLDialogElement;
+  let findInput: HTMLInputElement;
+  let findOpen = false;
+  let findText = "";
   let libraryTab: "bookmarks" | "history" | "downloads" = "bookmarks";
   let librarySearch = "";
   let bookmarks: Array<{ id: string; url: string; title: string; createdAt: number }> = [];
@@ -95,6 +98,30 @@
     await refreshTabs();
     await tick();
     measureBrowserArea();
+  }
+
+  function openFind() {
+    findOpen = true;
+    void tick().then(() => findInput?.focus());
+  }
+
+  async function runFind(forward = true, findNext = true) {
+    if (activeId && findText.trim()) await window.astrix.findInPage(activeId, findText, forward, findNext);
+  }
+
+  function closeFind() {
+    findOpen = false;
+    findText = "";
+    if (activeId) void window.astrix.stopFindInPage(activeId);
+  }
+
+  function handleGlobalKeydown(event: KeyboardEvent) {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+      event.preventDefault();
+      openFind();
+    } else if (event.key === "Escape" && findOpen) {
+      closeFind();
+    }
   }
 
   async function refreshLibrary() {
@@ -183,12 +210,14 @@
     const observer = new ResizeObserver(measureBrowserArea);
     if (browserArea) observer.observe(browserArea);
     window.addEventListener("resize", measureBrowserArea);
+    window.addEventListener("keydown", handleGlobalKeydown);
     return () => {
       unsubscribe();
       unsubscribeDownloads();
       unsubscribeHistory();
       observer.disconnect();
       window.removeEventListener("resize", measureBrowserArea);
+      window.removeEventListener("keydown", handleGlobalKeydown);
     };
   });
 </script>
@@ -244,6 +273,15 @@
         </div>
       </div>
 
+      {#if findOpen}
+        <div class="find-bar">
+          <Search size={15} />
+          <input bind:this={findInput} bind:value={findText} placeholder="Find on page" aria-label="Find on page" oninput={() => runFind(true, false)} onkeydown={(event) => { if (event.key === "Enter") { event.preventDefault(); void runFind(!event.shiftKey, true); } }} />
+          <button class="find-action" aria-label="Previous match" title="Previous match" onclick={() => runFind(false, true)}><ArrowLeft size={14} /></button>
+          <button class="find-action" aria-label="Next match" title="Next match" onclick={() => runFind(true, true)}><ArrowRight size={14} /></button>
+          <button class="find-action" aria-label="Close find" title="Close" onclick={closeFind}><X size={14} /></button>
+        </div>
+      {/if}
       <div class="browser-area" bind:this={browserArea}>
         <div class="browser-hint">
           <div class="hint-mark">A</div>
