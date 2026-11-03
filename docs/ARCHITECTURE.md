@@ -22,6 +22,9 @@
 ## Page intelligence and context
 Never send a complete DOM or full-page screenshot by default. Maintain a local page index of headings, section hierarchy, text chunks, interactive element roles/names/states, URL and active-tab metadata. Expose bounded retrieval operations such as searchPage, inspectSection, inspectElement and listInteractiveElements. Return small snippets and opaque tab-scoped handles. Use screenshots only as a fallback for canvas or inaccessible controls; crop relevant regions where possible.
 
+## Browser data persistence
+Bookmarks, browsing history, download metadata and the last open tab set are stored in the Electron main process under the application user-data directory. The renderer receives these through narrow preload IPC methods; it cannot read arbitrary local files. Session snapshots are written atomically and restored before the renderer requests its initial tab list. Download records are associated with Electron download-item IDs, and the UI can reveal only paths created by the browser download manager.
+
 ## Session handoff
 Persist a versioned checkpoint outside model context: objective, constraints, task/step IDs and statuses, verified results, evidence references, active tab/URL, retry counters and exact next step. At a safe action boundary, save state and create a fresh model turn containing only this compact packet plus relevant evidence. Completed steps remain complete unless new evidence invalidates them.
 
