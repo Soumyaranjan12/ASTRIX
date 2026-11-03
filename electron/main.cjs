@@ -18,6 +18,14 @@ function normalizeUrl(raw) {
   if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Only HTTP and HTTPS addresses are supported.");
   return parsed.toString();
 }
+function resolveAddress(raw) {
+  const input = String(raw).trim();
+  if (!input) throw new Error("Enter a website address or search query.");
+  if (/^https?:\/\//i.test(input)) return normalizeUrl(input);
+  const looksLikeHost = !/\s/.test(input) && /^(localhost|127(?:\.\d{1,3}){3}|(?:\d{1,3}\.){3}\d{1,3}|[\w-]+(?:\.[\w-]+)+)(?::\d+)?(?:\/.*)?$/i.test(input);
+  if (looksLikeHost) return normalizeUrl("https://" + input);
+  return normalizeUrl("https://www.google.com/search?q=" + encodeURIComponent(input));
+}
 function persistStore() {
   if (!storePath) return;
   try {
@@ -78,7 +86,7 @@ function recordVisit(url, title) {
   if (win && !win.isDestroyed()) win.webContents.send("library:history", store.history);
 }
 async function createTab(rawUrl, { activate = true, record = true } = {}) {
-  const url = normalizeUrl(String(rawUrl));
+  const url = resolveAddress(rawUrl);
   const id = randomUUID();
   const view = new WebContentsView({
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, partition: "persist:astrix" }
@@ -196,7 +204,7 @@ ipcMain.handle("browser:close", (_event, id) => {
 ipcMain.handle("browser:navigate", async (_event, { id, url }) => {
   const view = tabs.get(String(id));
   if (!view) throw new Error("This tab no longer exists.");
-  await view.webContents.loadURL(normalizeUrl(String(url)));
+  await view.webContents.loadURL(resolveAddress(url));
   return true;
 });
 ipcMain.handle("browser:back", (_event, id) => {
@@ -210,6 +218,15 @@ ipcMain.handle("browser:forward", (_event, id) => {
 ipcMain.handle("browser:reload", (_event, id) => {
   const view = tabs.get(String(id));
   if (view) view.webContents.reload();
+});
+ipcMain.handle("browser:find", (_event, { id, text, forward, findNext }) => {
+  const view = tabs.get(String(id));
+  if (!view || !String(text).trim()) return;
+  view.webContents.findInPage(String(text), { forward: forward !== false, findNext: Boolean(findNext) });
+});
+ipcMain.handle("browser:stop-find", (_event, id) => {
+  const view = tabs.get(String(id));
+  if (view) view.webContents.stopFindInPage("clearSelection");
 });
 ipcMain.handle("browser:bounds", (_event, bounds) => {
   contentBounds = {
