@@ -1,17 +1,43 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, session } = require("electron");
+const { app, BrowserWindow, WebContentsView, ipcMain, session, shell } = require("electron");
 const path = require("node:path");
+const fs = require("node:fs/promises");
 const { randomUUID } = require("node:crypto");
 
 let win;
 const tabs = new Map();
 let activeId = null;
 let contentBounds = { x: 0, y: 150, width: 900, height: 600 };
+let storePath;
+let store = { bookmarks: [], history: [], downloads: [], session: [] };
+let restoringSession = false;
 
 function normalizeUrl(raw) {
   const value = raw.includes("://") ? raw : "https://" + raw;
   const parsed = new URL(value);
   if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Only HTTP and HTTPS addresses are supported.");
   return parsed.toString();
+}
+async function persistStore() {
+  if (!storePath) return;
+  try {
+    const temp = storePath + ".tmp";
+    await fs.writeFile(temp, JSON.stringify(store, null, 2), "utf8");
+    await fs.rename(temp, storePath);
+  } catch (error) {
+    console.error("Could not persist browser data:", error);
+  }
+}
+async function loadStore() {
+  storePath = path.join(app.getPath("userData"), "browser-data.json");
+  try {
+    const parsed = JSON.parse(await fs.readFile(storePath, "utf8"));
+    store = {
+      bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
+      history: Array.isArray(parsed.history) ? parsed.history : [],
+      downloads: Array.isArray(parsed.downloads) ? parsed.downloads : [],
+      session: Array.isArray(parsed.session) ? parsed.session : []
+    };
+  } catch { await persistStore(); }
 }
 function publishTabs() {
   if (win && !win.isDestroyed()) win.webContents.send("browser:changed", listTabs());
@@ -21,6 +47,13 @@ function listTabs() {
     id, url: view.webContents.getURL(), title: view.webContents.getTitle(),
     active: id === activeId, loading: view.webContents.isLoading()
   }));
+}
+function publishDownloads() {
+  if (win && !win.isDestroyed()) win.webContents.send("library:downloads", store.downloads);
+}
+function saveSession() {
+  store.session = listTabs().filter(tab => /^https?:/.test(tab.url)).map(tab => ({ url: tab.url, title: tab.title, active: tab.active }));
+  void persistStore();
 }
 function layoutViews() {
   for (const [id, view] of tabs) {
@@ -32,11 +65,20 @@ function activateTab(id) {
   activeId = id;
   layoutViews();
   publishTabs();
+  saveSession();
   return true;
 }
-async function createTab(rawUrl) {
+function recordVisit(url, title) {
+  if (!/^https?:/.test(url)) return;
+  store.history.unshift({ id: randomUUID(), url, title: title || url, visitedAt: Date.now() });
+  store.history = store.history.slice(0, 2000);
+  void persistStore();
+  if (win && !win.isDestroyed()) win.webContents.send("library:history", store.history);
+}
+async function createTab(rawUrl, { activate = true, record = true } = {}) {
   const url = normalizeUrl(String(rawUrl));
   const id = randomUUID();
+  const partition = session.fromPartition("persist:astrix");
   const view = new WebContentsView({
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, partition: "persist:astrix" }
   });
@@ -49,14 +91,75 @@ async function createTab(rawUrl) {
   view.webContents.on("will-navigate", (event, target) => {
     try { normalizeUrl(target); } catch { event.preventDefault(); }
   });
-  for (const event of ["page-title-updated", "did-navigate", "did-navigate-in-page", "did-finish-load", "did-fail-load"]) {
-    view.webContents.on(event, publishTabs);
+  view.webContents.on("did-navigate", (_event, target) => {
+    if (record) recordVisit(target, view.webContents.getTitle());
+    publishTabs();
+    saveSession();
+  });
+  for (const event of ["page-title-updated", "did-navigate-in-page", "did-finish-load", "did-fail-load"]) {
+    view.webContents.on(event, () => { publishTabs(); saveSession(); });
   }
-  await view.webContents.loadURL(url);
-  activeId = id;
+  try {
+    await view.webContents.loadURL(url);
+  } catch (error) {
+    if (tabs.has(id)) {
+      win.contentView.removeChildView(view);
+      view.webContents.close();
+      tabs.delete(id);
+    }
+    throw error;
+  }
+  if (activate) activeId = id;
   layoutViews();
   publishTabs();
+  saveSession();
   return { id, url: view.webContents.getURL(), title: view.webContents.getTitle() };
+}
+function attachDownloadHandling() {
+  const partition = session.fromPartition("persist:astrix");
+  partition.on("will-download", (_event, item) => {
+    const id = randomUUID();
+    const download = {
+      id,
+      filename: item.getFilename(),
+      url: item.getURL(),
+      path: item.getSavePath(),
+      receivedBytes: 0,
+      totalBytes: item.getTotalBytes(),
+      state: "progressing",
+      startedAt: Date.now()
+    };
+    store.downloads.unshift(download);
+    const update = () => {
+      download.receivedBytes = item.getReceivedBytes();
+      download.totalBytes = item.getTotalBytes();
+      download.path = item.getSavePath();
+      void persistStore();
+      publishDownloads();
+    };
+    item.on("updated", (_event, state) => {
+      if (state === "interrupted") download.state = "interrupted";
+      update();
+    });
+    item.once("done", (_event, state) => {
+      download.state = state === "completed" ? "completed" : state === "cancelled" ? "cancelled" : "failed";
+      update();
+    });
+    void persistStore();
+    publishDownloads();
+  });
+}
+async function restoreSession() {
+  if (restoringSession || !store.session.length) return;
+  restoringSession = true;
+  const saved = store.session.slice(0, 20);
+  const activeIndex = Math.max(0, saved.findIndex(tab => tab.active));
+  for (let i = 0; i < saved.length; i++) {
+    try { await createTab(saved[i].url, { activate: i === activeIndex, record: false }); }
+    catch (error) { console.warn("Could not restore tab:", saved[i].url, error); }
+  }
+  if (tabs.size && activeId) activateTab(activeId);
+  restoringSession = false;
 }
 function createWindow() {
   win = new BrowserWindow({
@@ -66,6 +169,7 @@ function createWindow() {
   });
   if (app.isPackaged) void win.loadFile(path.join(__dirname, "../dist/index.html"));
   else void win.loadURL("http://127.0.0.1:5173");
+  win.on("close", saveSession);
   win.on("closed", () => { win = null; });
 }
 
@@ -84,6 +188,7 @@ ipcMain.handle("browser:close", (_event, id) => {
   if (activeId === key) activeId = tabs.keys().next().value || null;
   layoutViews();
   publishTabs();
+  saveSession();
   return true;
 });
 ipcMain.handle("browser:navigate", async (_event, { id, url }) => {
@@ -111,10 +216,40 @@ ipcMain.handle("browser:bounds", (_event, bounds) => {
   };
   layoutViews();
 });
-
-app.whenReady().then(() => {
+ipcMain.handle("library:bookmarks", () => store.bookmarks);
+ipcMain.handle("library:add-bookmark", async (_event, { url, title }) => {
+  const safeUrl = normalizeUrl(String(url));
+  const existing = store.bookmarks.find(item => item.url === safeUrl);
+  if (existing) { existing.title = String(title || safeUrl); existing.updatedAt = Date.now(); }
+  else store.bookmarks.unshift({ id: randomUUID(), url: safeUrl, title: String(title || safeUrl), createdAt: Date.now() });
+  await persistStore();
+  return store.bookmarks;
+});
+ipcMain.handle("library:remove-bookmark", async (_event, id) => {
+  store.bookmarks = store.bookmarks.filter(item => item.id !== String(id));
+  await persistStore();
+  return store.bookmarks;
+});
+ipcMain.handle("library:history", () => store.history);
+ipcMain.handle("library:clear-history", async () => {
+  store.history = [];
+  await persistStore();
+  return store.history;
+});
+ipcMain.handle("library:downloads", () => store.downloads);
+ipcMain.handle("library:open-download", async (_event, id) => {
+  const item = store.downloads.find(download => download.id === String(id));
+  if (!item || !item.path) return false;
+  if (item.state === "completed") shell.showItemInFolder(item.path);
+  return true;
+});
+app.whenReady().then(async () => {
+  await loadStore();
+  attachDownloadHandling();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   createWindow();
+  void restoreSession();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
+app.on("before-quit", () => { saveSession(); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
