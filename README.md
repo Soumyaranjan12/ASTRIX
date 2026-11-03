@@ -8,7 +8,11 @@ Windows-first, local-first autonomous browser. ASTRIX separates page understandi
 - Electron + Svelte + TypeScript desktop shell
 - Chromium-backed browser surface using Electron WebContentsView
 - Horizontal tab strip with multi-tab navigation
-- Optional Help, Automate and Summarize assistant panel\n- Address-bar web search and Ctrl+F find-in-page\n- Persistent bookmarks and browsing history\n- Download progress and reveal-in-folder controls\n- Automatic tab session restore
+- Optional Help, Automate and Summarize assistant panel
+- Address-bar web search and Ctrl+F find-in-page
+- Persistent bookmarks and browsing history
+- Download progress and reveal-in-folder controls
+- Automatic tab session restore
 - Local-first provider configuration contracts
 - Typed model recommendation, page intelligence, task checkpoint and loop guard contracts
 - Electron sandboxing, context isolation and narrow preload IPC
