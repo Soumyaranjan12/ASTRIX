@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("astrix", {
   list: () => ipcRenderer.invoke("browser:list"),
   active: () => ipcRenderer.invoke("browser:active"),
   activate: (id) => ipcRenderer.invoke("browser:activate", id),
+  reorderTabs: (sourceId, targetId) => ipcRenderer.invoke("browser:reorder", { sourceId, targetId }),
   close: (id) => ipcRenderer.invoke("browser:close", id),
   navigate: (id, url) => ipcRenderer.invoke("browser:navigate", { id, url }),
   back: (id) => ipcRenderer.invoke("browser:back", id),
