@@ -53,6 +53,7 @@ function publishDownloads() {
   if (win && !win.isDestroyed()) win.webContents.send("library:downloads", store.downloads);
 }
 function saveSession() {
+  if (restoringSession) return;
   store.session = listTabs().filter(tab => /^https?:/.test(tab.url)).map(tab => ({ url: tab.url, title: tab.title, active: tab.active }));
   void persistStore();
 }
@@ -160,6 +161,7 @@ async function restoreSession() {
   }
   if (tabs.size && activeId) activateTab(activeId);
   restoringSession = false;
+  saveSession();
 }
 function createWindow() {
   win = new BrowserWindow({
