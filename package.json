@@ -7,7 +7,7 @@
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron .\"",
-    "build": "svelte-check && vite build",
+    "build": "node --check electron/main.cjs && node --check electron/preload.cjs && svelte-check && vite build",
     "start": "electron .",
     "dist:win": "pnpm build && electron-builder --win nsis"
   },
