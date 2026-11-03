@@ -11,9 +11,26 @@ contextBridge.exposeInMainWorld("astrix", {
   forward: (id) => ipcRenderer.invoke("browser:forward", id),
   reload: (id) => ipcRenderer.invoke("browser:reload", id),
   setBounds: (bounds) => ipcRenderer.invoke("browser:bounds", bounds),
+  bookmarks: () => ipcRenderer.invoke("library:bookmarks"),
+  addBookmark: (url, title) => ipcRenderer.invoke("library:add-bookmark", { url, title }),
+  removeBookmark: (id) => ipcRenderer.invoke("library:remove-bookmark", id),
+  history: () => ipcRenderer.invoke("library:history"),
+  clearHistory: () => ipcRenderer.invoke("library:clear-history"),
+  downloads: () => ipcRenderer.invoke("library:downloads"),
+  openDownload: (id) => ipcRenderer.invoke("library:open-download", id),
   onChanged: (callback) => {
     const listener = (_event, tabs) => callback(tabs);
     ipcRenderer.on("browser:changed", listener);
     return () => ipcRenderer.removeListener("browser:changed", listener);
+  },
+  onDownloadsChanged: (callback) => {
+    const listener = (_event, downloads) => callback(downloads);
+    ipcRenderer.on("library:downloads", listener);
+    return () => ipcRenderer.removeListener("library:downloads", listener);
+  },
+  onHistoryChanged: (callback) => {
+    const listener = (_event, history) => callback(history);
+    ipcRenderer.on("library:history", listener);
+    return () => ipcRenderer.removeListener("library:history", listener);
   }
 });
