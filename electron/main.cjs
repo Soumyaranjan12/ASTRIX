@@ -167,6 +167,7 @@ async function restoreSession() {
     try { await createTab(saved[i].url, { activate: i === activeIndex, record: false }); }
     catch (error) { console.warn("Could not restore tab:", saved[i].url, error); }
   }
+  if (!activeId && tabs.size) activeId = tabs.keys().next().value;
   if (tabs.size && activeId) activateTab(activeId);
   restoringSession = false;
   saveSession();
