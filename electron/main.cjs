@@ -108,7 +108,7 @@ async function createTab(rawUrl, { activate = true, record = true } = {}) {
   view.webContents.on("page-title-updated", () => {
     const currentUrl = view.webContents.getURL();
     const recentVisit = store.history.find(entry => entry.url === currentUrl);
-    if (recentVisit) { recentVisit.title = view.webContents.getTitle() || currentUrl; void persistStore(); }
+    if (recentVisit) { recentVisit.title = view.webContents.getTitle() || currentUrl; void persistStore(); if (win && !win.isDestroyed()) win.webContents.send("library:history", store.history); }
     publishTabs();
     saveSession();
   });
