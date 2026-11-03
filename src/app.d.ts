@@ -11,6 +11,7 @@ declare global {
       list: () => Promise<AstrixTab[]>;
       active: () => Promise<string | null>;
       activate: (id: string) => Promise<boolean>;
+      reorderTabs: (sourceId: string, targetId: string) => Promise<boolean>;
       close: (id: string) => Promise<boolean>;
       navigate: (id: string, url: string) => Promise<boolean>;
       back: (id: string) => Promise<void>;
