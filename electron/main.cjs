@@ -1,6 +1,6 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, session, shell } = require("electron");
 const path = require("node:path");
-const fs = require("node:fs/promises");
+const fs = require("node:fs");
 const { randomUUID } = require("node:crypto");
 
 let win;
@@ -10,6 +10,7 @@ let contentBounds = { x: 0, y: 150, width: 900, height: 600 };
 let storePath;
 let store = { bookmarks: [], history: [], downloads: [], session: [] };
 let restoringSession = false;
+let sessionRestorePromise = Promise.resolve();
 
 function normalizeUrl(raw) {
   const value = raw.includes("://") ? raw : "https://" + raw;
@@ -17,12 +18,12 @@ function normalizeUrl(raw) {
   if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Only HTTP and HTTPS addresses are supported.");
   return parsed.toString();
 }
-async function persistStore() {
+function persistStore() {
   if (!storePath) return;
   try {
     const temp = storePath + ".tmp";
-    await fs.writeFile(temp, JSON.stringify(store, null, 2), "utf8");
-    await fs.rename(temp, storePath);
+    fs.writeFileSync(temp, JSON.stringify(store, null, 2), "utf8");
+    fs.renameSync(temp, storePath);
   } catch (error) {
     console.error("Could not persist browser data:", error);
   }
@@ -30,7 +31,7 @@ async function persistStore() {
 async function loadStore() {
   storePath = path.join(app.getPath("userData"), "browser-data.json");
   try {
-    const parsed = JSON.parse(await fs.readFile(storePath, "utf8"));
+    const parsed = JSON.parse(fs.readFileSync(storePath, "utf8"));
     store = {
       bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
       history: Array.isArray(parsed.history) ? parsed.history : [],
@@ -78,7 +79,6 @@ function recordVisit(url, title) {
 async function createTab(rawUrl, { activate = true, record = true } = {}) {
   const url = normalizeUrl(String(rawUrl));
   const id = randomUUID();
-  const partition = session.fromPartition("persist:astrix");
   const view = new WebContentsView({
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, partition: "persist:astrix" }
   });
@@ -175,8 +175,8 @@ function createWindow() {
 
 ipcMain.handle("app:version", () => app.getVersion());
 ipcMain.handle("browser:create", (_event, url) => createTab(url));
-ipcMain.handle("browser:list", listTabs);
-ipcMain.handle("browser:active", () => activeId);
+ipcMain.handle("browser:list", async () => { await sessionRestorePromise; return listTabs(); });
+ipcMain.handle("browser:active", async () => { await sessionRestorePromise; return activeId; });
 ipcMain.handle("browser:activate", (_event, id) => activateTab(String(id)));
 ipcMain.handle("browser:close", (_event, id) => {
   const key = String(id);
@@ -248,7 +248,7 @@ app.whenReady().then(async () => {
   attachDownloadHandling();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   createWindow();
-  void restoreSession();
+  sessionRestorePromise = restoreSession();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on("before-quit", () => { saveSession(); });
