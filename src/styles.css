@@ -65,3 +65,6 @@
 .find-bar input:focus{border-color:#8a4352}
 .find-action{width:27px;height:27px;display:grid;place-items:center;border:1px solid transparent;border-radius:6px;background:transparent;color:#aaa4af;cursor:pointer}
 .find-action:hover{border-color:#68404a;background:#29181f;color:#ff9aaa}
+
+.tab-item[draggable="true"]{cursor:grab}
+.tab-item[draggable="true"]:active{cursor:grabbing;opacity:.65}
