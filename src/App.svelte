@@ -22,6 +22,8 @@
   let settingsDialog: HTMLDialogElement;
   let libraryDialog: HTMLDialogElement;
   let findInput: HTMLInputElement;
+  let addressInput: HTMLInputElement;
+  let draggedTabId: string | null = null;
   let findOpen = false;
   let findText = "";
   let libraryTab: "bookmarks" | "history" | "downloads" = "bookmarks";
@@ -115,8 +117,46 @@
     if (activeId) void window.astrix.stopFindInPage(activeId);
   }
 
+  async function closeActiveTab() {
+    if (!activeId) return;
+    await window.astrix.close(activeId);
+    await refreshTabs();
+    await tick();
+    measureBrowserArea();
+  }
+
+  async function dropTab(event: DragEvent, target: Tab) {
+    event.preventDefault();
+    const sourceId = draggedTabId || event.dataTransfer?.getData("text/plain");
+    draggedTabId = null;
+    if (sourceId && sourceId !== target.id) {
+      await window.astrix.reorderTabs(sourceId, target.id);
+      await refreshTabs();
+    }
+  }
+
   function handleGlobalKeydown(event: KeyboardEvent) {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+    const command = event.ctrlKey || event.metaKey;
+    if (command && event.key.toLowerCase() === "t") {
+      event.preventDefault();
+      void openTab("https://example.com");
+    } else if (command && event.key.toLowerCase() === "w") {
+      event.preventDefault();
+      void closeActiveTab();
+    } else if (command && event.key.toLowerCase() === "l") {
+      event.preventDefault();
+      addressInput?.focus();
+      addressInput?.select();
+    } else if (command && event.key.toLowerCase() === "r") {
+      event.preventDefault();
+      if (activeId) void window.astrix.reload(activeId);
+    } else if (command && event.key === "Tab" && tabs.length > 1) {
+      event.preventDefault();
+      const index = tabs.findIndex((tab) => tab.id === activeId);
+      const delta = event.shiftKey ? -1 : 1;
+      const next = tabs[(index + delta + tabs.length) % tabs.length];
+      if (next) void activateTab(next);
+    } else if (command && event.key.toLowerCase() === "f") {
       event.preventDefault();
       openFind();
     } else if (event.key === "Escape" && findOpen) {
@@ -252,7 +292,7 @@
     </div>
     <form class="address" onsubmit={(event) => { event.preventDefault(); void navigate(); }}>
       <ShieldCheck size={15} />
-      <input bind:value={address} aria-label="Address or search" spellcheck="false" placeholder="Search or enter address" />
+      <input bind:this={addressInput} bind:value={address} aria-label="Address or search" spellcheck="false" placeholder="Search or enter address" />
       <button class="go-button" type="submit" disabled={busy}><Search size={15} /></button>
     </form>
     <button class="icon-button" aria-label="Bookmark this page" title={currentIsBookmarked ? "Already bookmarked" : "Bookmark this page"} disabled={!activeTab || currentIsBookmarked} onclick={addCurrentBookmark}>{#if currentIsBookmarked}<BookmarkCheck size={17} />{:else}<Bookmark size={17} />{/if}</button>
@@ -265,7 +305,7 @@
       <div class="tab-strip">
         <div class="tab-list">
           {#each tabs as tab (tab.id)}
-            <div class:active={tab.id === activeId} class="tab-item">
+            <div class:active={tab.id === activeId} class="tab-item" draggable="true" ondragstart={(event) => { draggedTabId = tab.id; event.dataTransfer?.setData("text/plain", tab.id); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; }} ondragover={(event) => { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = "move"; }} ondrop={(event) => dropTab(event, tab)} ondragend={() => draggedTabId = null}>
               <button class="tab-select" onclick={() => activateTab(tab)}><Globe size={14} /><span>{tab.title || tab.url}</span></button>
               <button class="tab-close" aria-label="Close tab" onclick={(event) => closeTab(event, tab)}><X size={12} /></button>
             </div>
