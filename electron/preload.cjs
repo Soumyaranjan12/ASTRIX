@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld("astrix", {
   back: (id) => ipcRenderer.invoke("browser:back", id),
   forward: (id) => ipcRenderer.invoke("browser:forward", id),
   reload: (id) => ipcRenderer.invoke("browser:reload", id),
+  findInPage: (id, text, forward = true, findNext = true) => ipcRenderer.invoke("browser:find", { id, text, forward, findNext }),
+  stopFindInPage: (id) => ipcRenderer.invoke("browser:stop-find", id),
   setBounds: (bounds) => ipcRenderer.invoke("browser:bounds", bounds),
   bookmarks: () => ipcRenderer.invoke("library:bookmarks"),
   addBookmark: (url, title) => ipcRenderer.invoke("library:add-bookmark", { url, title }),
