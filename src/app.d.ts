@@ -16,6 +16,8 @@ declare global {
       back: (id: string) => Promise<void>;
       forward: (id: string) => Promise<void>;
       reload: (id: string) => Promise<void>;
+      findInPage: (id: string, text: string, forward?: boolean, findNext?: boolean) => Promise<void>;
+      stopFindInPage: (id: string) => Promise<void>;
       setBounds: (bounds: { x: number; y: number; width: number; height: number }) => Promise<void>;
       bookmarks: () => Promise<AstrixBookmark[]>;
       addBookmark: (url: string, title: string) => Promise<AstrixBookmark[]>;
