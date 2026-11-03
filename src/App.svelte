@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { ArrowLeft, ArrowRight, RotateCw, Search, Plus, Sparkles, MessageCircle, Workflow, FileText, Settings2, ShieldCheck, Command, Globe, X } from "lucide-svelte";
+  import { ArrowLeft, ArrowRight, RotateCw, Search, Plus, Sparkles, MessageCircle, Workflow, FileText, Settings2, ShieldCheck, Command, Globe, X, Bookmark, BookmarkCheck, Library, Clock3, Download, Trash2, FolderOpen } from "lucide-svelte";
   import { mode } from "./lib/stores";
   import type { AstrixMode } from "./lib/types";
 
@@ -20,6 +20,12 @@
   let version = "0.1.0";
   let browserArea: HTMLDivElement;
   let settingsDialog: HTMLDialogElement;
+  let libraryDialog: HTMLDialogElement;
+  let libraryTab: "bookmarks" | "history" | "downloads" = "bookmarks";
+  let librarySearch = "";
+  let bookmarks: Array<{ id: string; url: string; title: string; createdAt: number }> = [];
+  let history: Array<{ id: string; url: string; title: string; visitedAt: number }> = [];
+  let downloads: Array<{ id: string; filename: string; url: string; path: string; receivedBytes: number; totalBytes: number; state: string; startedAt: number }> = [];
   let busy = false;
   let assistantEnabled = false;
   let openAssistantOnLaunch = false;
@@ -27,6 +33,10 @@
   $: activeTab = tabs.find((tab) => tab.id === activeId);
   $: currentMode = $mode;
   $: placeholder = modes.find((item) => item.id === currentMode)?.hint ?? "Ask ASTRIX";
+  $: filteredBookmarks = bookmarks.filter((item) => (item.title + " " + item.url).toLowerCase().includes(librarySearch.toLowerCase()));
+  $: filteredHistory = history.filter((item) => (item.title + " " + item.url).toLowerCase().includes(librarySearch.toLowerCase()));
+  $: filteredDownloads = downloads.filter((item) => (item.filename + " " + item.url).toLowerCase().includes(librarySearch.toLowerCase()));
+  $: currentIsBookmarked = !!activeTab && bookmarks.some((item) => item.url === activeTab.url);
 
   async function refreshTabs() {
     tabs = await window.astrix.list();
@@ -87,6 +97,50 @@
     measureBrowserArea();
   }
 
+  async function refreshLibrary() {
+    [bookmarks, history, downloads] = await Promise.all([
+      window.astrix.bookmarks(), window.astrix.history(), window.astrix.downloads()
+    ]);
+  }
+
+  async function addCurrentBookmark() {
+    if (!activeTab?.url) return;
+    bookmarks = await window.astrix.addBookmark(activeTab.url, activeTab.title || activeTab.url);
+    status = "Bookmark saved";
+  }
+
+  async function removeBookmark(id: string) {
+    bookmarks = await window.astrix.removeBookmark(id);
+  }
+
+  async function clearBrowsingHistory() {
+    history = await window.astrix.clearHistory();
+    status = "Browsing history cleared";
+  }
+
+  async function visitLibraryUrl(url: string) {
+    libraryDialog?.close();
+    address = url;
+    await tick();
+    await navigate();
+  }
+
+  function openLibrary(section: "bookmarks" | "history" | "downloads" = "bookmarks") {
+    libraryTab = section;
+    librarySearch = "";
+    void refreshLibrary();
+    if (libraryDialog && !libraryDialog.open) libraryDialog.showModal();
+  }
+
+  function closeLibrary() { libraryDialog?.close(); }
+  function formatDate(timestamp: number) { return new Date(timestamp).toLocaleString(); }
+  function formatBytes(bytes: number) {
+    if (!bytes) return "0 B";
+    const units = ["B", "KB", "MB", "GB"];
+    const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+    return (bytes / Math.pow(1024, index)).toFixed(index ? 1 : 0) + " " + units[index];
+  }
+
   function toggleAssistant() {
     assistantEnabled = !assistantEnabled;
     void tick().then(measureBrowserArea);
@@ -114,6 +168,7 @@
     openAssistantOnLaunch = localStorage.getItem(ASSISTANT_STARTUP_KEY) === "true";
     assistantEnabled = openAssistantOnLaunch;
     void window.astrix.version().then((value) => version = value);
+    void refreshLibrary();
     void refreshTabs().then(() => {
       if (tabs.length === 0) void openTab("https://example.com");
       else measureBrowserArea();
@@ -123,11 +178,15 @@
       const active = tabs.find((tab) => tab.id === activeId);
       if (active) address = active.url;
     });
+    const unsubscribeDownloads = window.astrix.onDownloadsChanged((next) => downloads = next);
+    const unsubscribeHistory = window.astrix.onHistoryChanged((next) => history = next);
     const observer = new ResizeObserver(measureBrowserArea);
     if (browserArea) observer.observe(browserArea);
     window.addEventListener("resize", measureBrowserArea);
     return () => {
       unsubscribe();
+      unsubscribeDownloads();
+      unsubscribeHistory();
       observer.disconnect();
       window.removeEventListener("resize", measureBrowserArea);
     };
@@ -167,6 +226,8 @@
       <input bind:value={address} aria-label="Address or search" spellcheck="false" placeholder="Search or enter address" />
       <button class="go-button" type="submit" disabled={busy}><Search size={15} /></button>
     </form>
+    <button class="icon-button" aria-label="Bookmark this page" title={currentIsBookmarked ? "Already bookmarked" : "Bookmark this page"} disabled={!activeTab || currentIsBookmarked} onclick={addCurrentBookmark}>{#if currentIsBookmarked}<BookmarkCheck size={17} />{:else}<Bookmark size={17} />{/if}</button>
+    <button class="icon-button" aria-label="Open browser library" title="Bookmarks, history and downloads" onclick={() => openLibrary("bookmarks")}><Library size={17} /></button>
     <button class="icon-button" aria-label="New tab" onclick={() => openTab("https://example.com")}><Plus size={18} /></button>
   </div>
 
@@ -263,4 +324,57 @@
     <div class="about-row"><span>Build</span><strong>Windows Preview</strong></div>
   </section>
   <div class="settings-actions"><button class="settings-done" onclick={closeSettings}>Done</button></div>
+</dialog>
+
+<dialog class="library-dialog" bind:this={libraryDialog}>
+  <div class="library-heading">
+    <div><div class="panel-kicker">YOUR BROWSER DATA</div><h2>Library</h2></div>
+    <button class="icon-button" aria-label="Close library" onclick={closeLibrary}><X size={17} /></button>
+  </div>
+  <div class="library-tabs">
+    <button class:chosen={libraryTab === "bookmarks"} onclick={() => libraryTab = "bookmarks"}><Bookmark size={14} /> Bookmarks</button>
+    <button class:chosen={libraryTab === "history"} onclick={() => libraryTab = "history"}><Clock3 size={14} /> History</button>
+    <button class:chosen={libraryTab === "downloads"} onclick={() => libraryTab = "downloads"}><Download size={14} /> Downloads</button>
+  </div>
+  <div class="library-search"><Search size={15} /><input bind:value={librarySearch} placeholder="Search this library" aria-label="Search library" /></div>
+  <div class="library-list">
+    {#if libraryTab === "bookmarks"}
+      {#each filteredBookmarks as item (item.id)}
+        <div class="library-item">
+          <button class="library-item-main" onclick={() => visitLibraryUrl(item.url)}><strong>{item.title}</strong><span>{item.url}</span><small>Saved {formatDate(item.createdAt)}</small></button>
+          <button class="library-item-action" aria-label="Remove bookmark" title="Remove bookmark" onclick={() => removeBookmark(item.id)}><Trash2 size={15} /></button>
+        </div>
+      {:else}
+        <div class="library-empty">No matching bookmarks yet. Use the bookmark icon in the address bar to save a page.</div>
+      {/each}
+    {:else if libraryTab === "history"}
+      {#each filteredHistory as item (item.id)}
+        <div class="library-item">
+          <button class="library-item-main" onclick={() => visitLibraryUrl(item.url)}><strong>{item.title}</strong><span>{item.url}</span><small>Visited {formatDate(item.visitedAt)}</small></button>
+        </div>
+      {:else}
+        <div class="library-empty">No matching browsing history.</div>
+      {/each}
+    {:else}
+      {#each filteredDownloads as item (item.id)}
+        <div class="library-item">
+          <div class="library-item-main download-item">
+            <strong>{item.filename}</strong>
+            <span>{item.state === "progressing" ? formatBytes(item.receivedBytes) + " / " + formatBytes(item.totalBytes) : item.state}</span>
+            {#if item.totalBytes > 0}<progress max={item.totalBytes} value={item.receivedBytes}></progress>{/if}
+            <small>{formatDate(item.startedAt)}</small>
+          </div>
+          {#if item.path && item.state === "completed"}
+            <button class="library-item-action" aria-label="Show downloaded file" title="Show in folder" onclick={() => window.astrix.openDownload(item.id)}><FolderOpen size={15} /></button>
+          {/if}
+        </div>
+      {:else}
+        <div class="library-empty">Your downloads will appear here.</div>
+      {/each}
+    {/if}
+  </div>
+  <div class="library-footer">
+    {#if libraryTab === "history"}<button class="library-clear" disabled={history.length === 0} onclick={clearBrowsingHistory}><Trash2 size={14} /> Clear history</button>{/if}
+    <span>Stored locally on this device</span>
+  </div>
 </dialog>
