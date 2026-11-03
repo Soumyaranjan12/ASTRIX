@@ -13,7 +13,7 @@
 - [x] Multi-tab WebContentsView lifecycle and active-tab switching
 - [x] Address/search, back, forward, reload and navigation state
 - [x] History, bookmarks, downloads and session restore
-- [ ] Horizontal tab polish, groups and drag/drop
+- [x] Horizontal tab reordering and keyboard shortcuts\n- [ ] Tab groups and remaining tab-strip polish
 - [ ] Permission, popup and profile controls
 
 ## Milestone 2 — Local inference
