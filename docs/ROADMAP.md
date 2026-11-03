@@ -2,18 +2,18 @@
 
 ## Milestone 0 — Windows foundation
 - [x] Electron + Svelte + TypeScript scaffold
-- [x] Browser shell and tab-layout preference
+- [x] Browser shell with horizontal tabs (vertical tabs removed from the Windows preview)
 - [x] Help / Automate / Summarize mode shell
 - [x] Typed provider, model, page and task contracts
 - [x] Security baseline and architecture docs
-- [ ] Complete multi-tab lifecycle and persistent sessions
+- [x] Complete multi-tab lifecycle and persistent sessions
 - [ ] Windows installer validation
 
 ## Milestone 1 — Browser essentials
-- [ ] Multi-tab WebContentsView lifecycle and active-tab switching
-- [ ] Address/search, back, forward, reload and navigation state
-- [ ] History, bookmarks, downloads and session restore
-- [ ] Horizontal/vertical tab polish, groups and drag/drop
+- [x] Multi-tab WebContentsView lifecycle and active-tab switching
+- [x] Address/search, back, forward, reload and navigation state
+- [x] History, bookmarks, downloads and session restore
+- [ ] Horizontal tab polish, groups and drag/drop
 - [ ] Permission, popup and profile controls
 
 ## Milestone 2 — Local inference
